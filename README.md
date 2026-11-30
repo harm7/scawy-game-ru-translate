@@ -13,7 +13,8 @@ Unofficial Russian localization for Scawy Game on Steam, app **4992660**, build 
 | --- | --- |
 | `windows-x86_64.exe` | Windows Steam installation |
 | `linux-x86_64` | Linux Steam using the Windows depot through Proton. Run `chmod +x` on the downloaded file before launching it. |
-| `macos-arm64.zip` or `macos-x86_64.zip` | Apple Silicon or Intel Mac. Use a Windows Steam installation inside a CrossOver, Whisky, or Wine bottle. The game's [Steam listing](https://store.steampowered.com/app/4992660/Scawy_Game/#app_sys_req) lists Windows as the game platform. |
+| `macos-x86_64.zip` | Intel Mac. Use a Windows Steam installation inside a CrossOver, Whisky, or Wine bottle. The game's [Steam listing](https://store.steampowered.com/app/4992660/Scawy_Game/#app_sys_req) lists Windows as the game platform. |
+| Apple Silicon (macOS ARM64) | Temporarily unavailable. |
 
 The installers are portable and use the current user's file permissions. The Windows executable has no publisher certificate, and the Mac app is ad-hoc signed without notarization. System policy can require approval or block these binaries. You can also run the source with an installed Python and Tk runtime.
 
@@ -34,7 +35,7 @@ Pass `detect`, `status`, `install`, `uninstall`, or `validate-translation` to th
 
 ## GitHub Releases
 
-The [workflow](.github/workflows/installers.yml) tests and builds Windows x64, Linux x64, and Intel and Apple Silicon macOS. A matching version tag such as `v1.0.0` attaches those four installers and their SHA-256 checksums to a GitHub Release. Compiled files stay outside Git history.
+The [workflow](.github/workflows/installers.yml) tests and builds Windows x64, Linux x64, and Intel macOS. A matching version tag such as `v1.0.0` attaches those three installers and their SHA-256 checksums to a GitHub Release. Compiled files stay outside Git history.
 
 To connect this local repo, create an empty private repository on GitHub, then sign in to GitHub CLI on the build machine using the browser flow. Include the `workflow` scope so Git can push the Actions file.
 
