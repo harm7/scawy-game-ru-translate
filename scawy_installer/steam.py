@@ -88,33 +88,67 @@ def game_directory(path):
     raise ValueError('Select the Scawy Game folder containing The_Scariest_Game_Ever.exe.')
 
 
-def discover():
-    found = set()
-    libraries_seen = set()
+def _steam_installations():
+    roots_seen = set()
     for root in _steam_roots():
         steam_root = root.resolve()
-        libraries = [steam_root]
+        if steam_root in roots_seen:
+            continue
+        roots_seen.add(steam_root)
+        libraries = {steam_root}
         folders = _read_vdf(steam_root / 'steamapps/libraryfolders.vdf')
         for key, value in folders.get('libraryfolders', folders.get('LibraryFolders', {})).items():
             if not key.isdigit():
                 continue
             location = value.get('path') if isinstance(value, dict) else value
             if isinstance(location, str) and (library := _library_path(location, steam_root)):
-                libraries.append(library)
+                libraries.add(library.resolve())
         for library in libraries:
             steamapps = (library / 'steamapps').resolve()
-            if steamapps in libraries_seen:
-                continue
-            libraries_seen.add(steamapps)
             app = _read_vdf(steamapps / f'appmanifest_{APP_ID}.acf').get('AppState', {})
             folder = app.get('installdir', 'Scawy Game')
             if not isinstance(folder, str) or '/' in folder or '\\' in folder or folder in ('.', '..'):
                 continue
             try:
-                found.add(game_directory(steamapps / 'common' / folder))
+                game = game_directory(steamapps / 'common' / folder)
             except (ValueError, OSError):
-                pass
-    return sorted(found, key=str)
+                continue
+            yield game, steam_root
+
+
+def discover():
+    return sorted({game for game, _ in _steam_installations()}, key=str)
+
+
+def _wine_prefix(path):
+    return next((parent.parent for parent in path.parents if parent.name.lower() == 'drive_c'), None)
+
+
+def game_prefix(directory):
+    if prefix := _wine_prefix(directory):
+        return prefix
+    proton = directory.parent.parent / 'compatdata' / APP_ID / 'pfx'
+    if proton.is_dir():
+        return proton.resolve()
+
+    # Windows Steam can point a Wine bottle at a library outside drive_c.
+    prefixes = {prefix for game, root in _steam_installations()
+                if game == directory and (prefix := _wine_prefix(root))}
+    if len(prefixes) > 1:
+        raise ValueError('Multiple Wine bottles use this Steam library. Select English in the game before removing Russian.')
+    return next(iter(prefixes), None)
+
+
+def ensure_prefix_closed(prefix):
+    for process in psutil.process_iter(['name']):
+        if not (process.info['name'] or '').casefold().startswith('wineserver'):
+            continue
+        try:
+            active = process.environ().get('WINEPREFIX') or Path.home() / '.wine'
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+        if Path(active).expanduser().resolve() == prefix:
+            raise ValueError('Close Windows Steam and any other apps in this Wine prefix before removing Russian.')
 
 
 def ensure_game_closed():

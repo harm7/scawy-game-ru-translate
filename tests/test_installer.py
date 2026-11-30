@@ -1,10 +1,13 @@
 import hashlib
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import scawy_installer.installer as installer
+import scawy_installer.player_prefs as player_prefs
 from scawy_installer.localization import read_translation
 from scawy_installer.steam import AA, APP_ID, EXE, discover
 
@@ -31,6 +34,7 @@ class InstallerTest(unittest.TestCase):
     def test_bundle_lifecycle(self):
         with (patch.object(installer, 'CATALOG_SHA', STOCK_SHA),
               patch.object(installer, 'ensure_game_closed'),
+              patch.object(installer, 'reset_russian_language', return_value=False),
               patch.object(installer, 'build_patch', return_value=(BUILT, NAMES)) as build):
             self.assertIn('Clean', installer.status(self.game))
             self.assertIn('installed', installer.install(self.game))
@@ -42,6 +46,66 @@ class InstallerTest(unittest.TestCase):
             self.assertEqual((self.aa / 'catalog.bin').read_bytes(), STOCK)
             self.assertEqual({p.name for p in self.bundles.iterdir()}, {'ukrainian.bundle'})
             self.assertIn('removed', installer.uninstall(self.game))
+
+    def test_uninstall_resets_only_russian_wine_language(self):
+        prefix = self.library / 'steamapps' / 'compatdata' / APP_ID / 'pfx'
+        prefix.mkdir(parents=True)
+        registry = prefix / 'user.reg'
+        save = prefix / 'drive_c/save_1.json'
+        save.parent.mkdir()
+        save.write_bytes(b'untouched save')
+
+        def wine_registry(language):
+            settings = b'{ "languageCode": "' + language + b'", "vibration": true }\0'
+            split = settings.index(language) + 1
+            binary = settings[:split].hex(',') + ',\\\n  ' + settings[split:].hex(',')
+            return (
+                b'WINE REGISTRY Version 2\n\n[Software\\\\Another Game] 1\n'
+                b'"Game.Settings_h2981671968"=hex:72,75\n\n'
+                b'[Software\\\\SwyTapp\\\\The Scariest Game Ever] 2\n#time=123\n' +
+                b'"Game.Settings_h2981671968"=hex:' + binary.encode() +
+                b'\n"Another value"=dword:00000001\n'
+            )
+
+        with (patch.object(installer, 'CATALOG_SHA', STOCK_SHA),
+              patch.object(installer, 'ensure_game_closed'),
+              patch.object(installer, 'build_patch', return_value=(BUILT, NAMES)),
+              patch.object(player_prefs, 'os', SimpleNamespace(name='posix')),
+              patch.object(player_prefs, 'ensure_prefix_closed') as check_prefix):
+            for original, expected in ((b'ru', b'en'), (b'uk', b'uk')):
+                with self.subTest(language=original):
+                    registry.write_bytes(wine_registry(original))
+                    before = registry.stat()
+                    installer.install(self.game)
+                    message = installer.uninstall(self.game)
+                    self.assertEqual('set to English' in message, original == b'ru')
+                    self.assertEqual(registry.read_bytes(), wine_registry(expected))
+                    self.assertEqual((self.aa / 'catalog.bin').read_bytes(), STOCK)
+                    self.assertEqual(save.read_bytes(), b'untouched save')
+                    if original == expected:
+                        self.assertEqual(registry.stat().st_mtime_ns, before.st_mtime_ns)
+            check_prefix.assert_called_once_with(prefix.resolve())
+
+    def test_windows_uninstall_preserves_the_registry_value_type(self):
+        winreg = SimpleNamespace(
+            HKEY_CURRENT_USER=1, KEY_QUERY_VALUE=2, KEY_SET_VALUE=4,
+            REG_BINARY=3, REG_SZ=1, OpenKey=MagicMock(), QueryValueEx=MagicMock(),
+            SetValueEx=MagicMock(),
+        )
+        key = winreg.OpenKey.return_value
+        with patch.dict(sys.modules, {'winreg': winreg}):
+            for kind, value, expected in (
+                (winreg.REG_BINARY, b'{"languageCode":"ru","x":1}\0', b'{"languageCode":"en","x":1}\0'),
+                (winreg.REG_SZ, '{"languageCode":"ru","x":1}', '{"languageCode":"en","x":1}'),
+            ):
+                with self.subTest(kind=kind):
+                    winreg.QueryValueEx.return_value = value, kind
+                    self.assertTrue(player_prefs._reset_windows_language())
+                    winreg.SetValueEx.assert_called_with(key, player_prefs.SETTINGS_VALUE, 0, kind, expected)
+            winreg.SetValueEx.reset_mock()
+            winreg.QueryValueEx.return_value = b'{"languageCode":"uk"}\0', winreg.REG_BINARY
+            self.assertFalse(player_prefs._reset_windows_language())
+            winreg.SetValueEx.assert_not_called()
 
     def test_unknown_catalog_is_untouched(self):
         with (patch.object(installer, 'ensure_game_closed'),
@@ -60,6 +124,7 @@ class InstallerTest(unittest.TestCase):
 
         with (patch.object(installer, 'CATALOG_SHA', STOCK_SHA),
               patch.object(installer, 'ensure_game_closed'),
+              patch.object(installer, 'reset_russian_language', return_value=False),
               patch.object(installer, 'build_patch', return_value=(BUILT, NAMES)),
               patch.object(installer, 'replace', side_effect=fail_one)):
             with self.assertRaises(OSError):

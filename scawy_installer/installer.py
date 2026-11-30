@@ -6,10 +6,10 @@ import json
 import os
 from pathlib import Path
 import re
-import stat
-import tempfile
 
+from .files import replace
 from .localization import BUILD, CATALOG_SHA, FILE_NAME, build_patch
+from .player_prefs import reset_russian_language
 from .steam import AA, ensure_game_closed, game_directory
 
 STATE = '.scawy-russian'
@@ -26,22 +26,6 @@ def same_file(path, expected):
 
 def translation_file():
     return Path(__file__).resolve().parent.parent / 'scawy-game-english-to-russian.csv'
-
-
-def replace(path, content):
-    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.scawy-', delete=False) as stream:
-        temp = Path(stream.name)
-        try:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-            stream.close()
-            temp.chmod(mode)
-            os.replace(temp, path)
-        finally:
-            stream.close()
-            temp.unlink(missing_ok=True)
 
 
 @contextmanager
@@ -177,7 +161,8 @@ def install(directory):
 
 
 def uninstall(directory):
-    aa = game_directory(directory) / AA
+    game = game_directory(directory)
+    aa = game / AA
     state = aa / STATE
     catalog = aa / 'catalog.bin'
     ensure_game_closed()
@@ -187,12 +172,22 @@ def uninstall(directory):
         current = catalog.read_bytes()
         checksum = fingerprint(current)
         old = read_record(state, checksum)
+        language_reset = False
         if checksum != CATALOG_SHA:
             if old is None:
                 raise ValueError('The catalog was changed externally. Use Verify in Steam before removing this patch.')
             original = _stock_catalog(current, state, checksum, old)
             if not same_file(catalog, checksum):
                 raise ValueError('The catalog changed during removal.')
+            ensure_game_closed()
+            # Keep the saved language valid even if the catalog write fails.
+            language_reset = reset_russian_language(game)
             replace(catalog, original)
+        elif same_file(state / 'catalog.original.bin', CATALOG_SHA):
+            # Repair a stale Russian selection left by an earlier uninstaller.
+            language_reset = reset_russian_language(game)
         note = cleanup(state, aa / 'StandaloneWindows64')
-        return 'Russian removed. The original Steam catalog is active.' + note
+        message = 'Russian removed. The original Steam catalog is active.'
+        if language_reset:
+            message += ' The game language was set to English.'
+        return message + note

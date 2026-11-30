@@ -18,7 +18,7 @@ Unofficial Russian localization for Scawy Game on Steam, app **4992660**, build 
 
 The installers are portable and use the current user's file permissions. The Windows executable has no publisher certificate, and the Mac app is ad-hoc signed without notarization. System policy can require approval or block these binaries. You can also run the source with an installed Python and Tk runtime.
 
-**Remove Russian** restores the stock catalog and removes installer-managed Russian bundles. **Install Russian** leaves an existing matching installation in place. Steam Verify or an update can replace the catalog. If Steam stays on the supported build, install again to reapply the locale.
+**Remove Russian** restores the stock catalog and removes installer-managed Russian bundles. If **Русский** is the saved game language, removal resets it to English. Other language choices and saves are preserved. When running Windows Steam in a Wine bottle, close the bottle before removing Russian so the installer can update its registry. **Install Russian** leaves an existing matching installation in place. Steam Verify or an update can replace the catalog. If Steam stays on the supported build, install again to reapply the locale.
 
 ## Translation and source
 
