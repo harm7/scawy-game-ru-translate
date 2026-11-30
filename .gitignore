@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+build/
+dist/
+*.spec
+.~lock.*#
+/scawy-game-english-*.csv
+!/scawy-game-english-to-russian.csv

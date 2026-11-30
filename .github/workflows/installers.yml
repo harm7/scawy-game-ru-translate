@@ -1,0 +1,86 @@
+name: Installers
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x86_64
+            runner: windows-2025
+          - platform: linux-x86_64
+            runner: ubuntu-22.04
+          - platform: macos-arm64
+            runner: macos-15
+          - platform: macos-x86_64
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v7
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y tk
+      - run: uv sync --locked --python 3.12
+      - run: uv run --locked python -m unittest discover -s tests
+      - run: uv run --locked python -m scawy_installer validate-translation
+      - run: uv run --locked python scripts/build.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: installer-${{ matrix.platform }}
+          path: dist/release/*
+          if-no-files-found: error
+
+  release:
+    name: Attach installers to GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: installer-*
+          path: release-assets
+          merge-multiple: true
+      - name: Publish tagged installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import re; print(re.search(r"^version = \"([^\"]+)\"", open("pyproject.toml").read(), re.M)[1])')
+          test "$TAG" = "v$version"
+          cd release-assets
+          test "$(find . -maxdepth 1 -type f -name 'Scawy-Russian-Installer-*' | wc -l)" -eq 4
+          sha256sum Scawy-Russian-Installer-* > SHA256SUMS.txt
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ]]; then
+              echo "Release $TAG already exists."
+              exit 0
+            fi
+            gh release upload "$TAG" Scawy-Russian-Installer-* SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" Scawy-Russian-Installer-* SHA256SUMS.txt \
+              --verify-tag --draft --title "Scawy Game Russian $TAG" --generate-notes
+          fi
+          gh release edit "$TAG" --draft=false
