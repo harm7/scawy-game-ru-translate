@@ -390,7 +390,7 @@ wheels = [
 ]
 
 [[package]]
-name = "scawy-russian-installer"
+name = "scawy-game-ru-translate"
 version = "1.0.0"
 source = { virtual = "." }
 dependencies = [

@@ -1,4 +1,4 @@
-# Scawy Game Russian installer
+# scawy-game-ru-translate
 
 Unofficial Russian localization for Scawy Game on Steam, app **4992660**, build **26957018**. The installer adds **Русский** to the game's language picker using all 1,140 strings in the translation table. It builds the Unity bundles from the player's Steam files and keeps Ukrainian and the other original languages available.
 
