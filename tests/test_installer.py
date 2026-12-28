@@ -1,4 +1,5 @@
 import hashlib
+import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -86,6 +87,38 @@ class InstallerTest(unittest.TestCase):
                         self.assertEqual(registry.stat().st_mtime_ns, before.st_mtime_ns)
             check_prefix.assert_called_once_with(prefix.resolve())
 
+    def test_adding_christmas_rebuilds_existing_base_installation(self):
+        christmas = self.game / installer.CHRISTMAS_BUNDLE
+        christmas_files = {name.replace('0' * 32, '2' * 32): content for name, content in NAMES.items()}
+        christmas_files[f'scawy-ru-christmas-{"2" * 32}.bundle'] = b'Christmas'
+        old_names = {name.replace('0' * 32, '1' * 32): content for name, content in NAMES.items()}
+        state = self.aa / installer.STATE
+        state.mkdir()
+        stale = hashlib.sha256(b'old catalog').hexdigest()
+        (state / f'{stale}.json').write_text(json.dumps({
+            'original': installer.PREVIOUS_CATALOG_SHA, 'catalog': stale,
+            'translation': hashlib.sha256(b'old translation').hexdigest(),
+            'files': {name: hashlib.sha256(data).hexdigest() for name, data in old_names.items()},
+        }))
+        for name, data in old_names.items():
+            (self.bundles / name).write_bytes(data)
+        with (patch.object(installer, 'CATALOG_SHA', STOCK_SHA),
+              patch.object(installer, 'ensure_game_closed'),
+              patch.object(installer, 'reset_russian_language', return_value=False),
+              patch.object(installer, 'build_patch', side_effect=[(BUILT, NAMES), (b'Christmas catalog', christmas_files)]) as build):
+            self.assertIn('installed', installer.install(self.game))
+            self.assertFalse(any((self.bundles / name).exists() for name in old_names))
+            christmas.parent.mkdir(parents=True)
+            christmas.write_bytes(b'stock Christmas bundle')
+            self.assertIn('synchronize', installer.status(self.game))
+            self.assertIn('installed', installer.install(self.game))
+            self.assertIn('Christmas DLC', installer.status(self.game))
+            self.assertIn('Includes Christmas DLC', installer.install(self.game))
+            self.assertEqual(build.call_count, 2)
+            self.assertIn('removed', installer.uninstall(self.game))
+            self.assertEqual(christmas.read_bytes(), b'stock Christmas bundle')
+            self.assertEqual({p.name for p in self.bundles.iterdir()}, {'ukrainian.bundle'})
+
     def test_windows_uninstall_preserves_the_registry_value_type(self):
         winreg = SimpleNamespace(
             HKEY_CURRENT_USER=1, KEY_QUERY_VALUE=2, KEY_SET_VALUE=4,
@@ -149,7 +182,9 @@ class InstallerTest(unittest.TestCase):
 
     def test_translation_is_complete(self):
         rows = read_translation(installer.translation_file().read_bytes())
-        self.assertEqual(len(rows), 1140)
+        christmas = read_translation(installer.christmas_translation_file().read_bytes(), christmas=True)
+        self.assertEqual(len(rows), 1170)
+        self.assertEqual(len(christmas), 1361)
 
 
 if __name__ == '__main__':

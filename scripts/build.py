@@ -29,6 +29,7 @@ def main():
         '--distpath', str(dist / 'native'), '--paths', str(ROOT),
         '--collect-data', 'UnityPy',
         '--add-data', f'{ROOT / "scawy-game-english-to-russian.csv"}:.',
+        '--add-data', f'{ROOT / "scawy-game-christmas-english-to-russian.csv"}:.',
     ]
     if sys.platform == 'darwin':
         arguments += ['--windowed', '--onedir', '--osx-bundle-identifier', 'io.scawy.russian-installer']

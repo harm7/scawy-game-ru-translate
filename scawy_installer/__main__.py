@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import sys
 
-from scawy_installer.installer import install, status, translation_file, uninstall
+from scawy_installer.installer import christmas_translation_file, install, status, translation_file, uninstall
 from scawy_installer.localization import read_translation
 from scawy_installer.steam import discover
 
@@ -29,7 +29,9 @@ def main():
             print(f'Tcl {Tcl().eval("info patchlevel")}')
             return 0
         if args.operation == 'validate-translation':
-            print(f'{len(read_translation(translation_file().read_bytes()))} translated strings.')
+            main_rows = read_translation(translation_file().read_bytes())
+            christmas_rows = read_translation(christmas_translation_file().read_bytes(), christmas=True)
+            print(f'{len(main_rows)} main game and {len(christmas_rows)} Christmas DLC translated strings.')
             return 0
         directory = args.game_dir
         if directory is None:

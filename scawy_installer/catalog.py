@@ -118,7 +118,7 @@ def bundle_crc(data):
     return crc
 
 
-def extend_catalog(original, folder, replacements, asset_paths):
+def extend_catalog(original, replacements, asset_paths):
     catalog = Catalog(original)
     additions = defaultdict(list)
     relocated = {}
@@ -128,16 +128,18 @@ def extend_catalog(original, folder, replacements, asset_paths):
         leaf = path.rsplit('\\', 1)[-1]
         if leaf not in replacements or not catalog.string(provider, '.').endswith('.AssetBundleProvider'):
             continue
-        filename, data = replacements[leaf]
+        source, filename, data = replacements[leaf]
         serializer, old_options = catalog.numbers(extra, 2)
         _, _, crc, size, common = catalog.numbers(old_options, 5)
-        old_data = (folder / leaf).read_bytes()
-        if (bundle_crc(old_data), len(old_data)) != (crc, size):
+        old_data = source.read_bytes()
+        # Steam's Christmas bundle disables CRC checking. The patch builder
+        # verifies its SHA-256 separately before cloning it.
+        if len(old_data) != size or (crc and bundle_crc(old_data) != crc):
             raise ValueError(f'Steam bundle differs from the catalog: {leaf}. Verify game files in Steam.')
         options = catalog.store(catalog.append(md5(data).digest()), catalog.store_string(filename),
                                 bundle_crc(data), len(data), common)
         wrapped = catalog.store(serializer, options)
-        new_path = path.removesuffix(leaf) + filename
+        new_path = '{UnityEngine.AddressableAssets.Addressables.RuntimePath}\\StandaloneWindows64\\' + filename
         new_position = catalog.store(catalog.store_string(filename), catalog.store_string(new_path),
                                      provider, deps, dep_hash, wrapped, resource)
         relocated[position] = new_position
@@ -178,7 +180,7 @@ def extend_catalog(original, folder, replacements, asset_paths):
     if not all(readback.locations(key)[:len(catalog.locations(key))] == catalog.locations(key)
                for key in catalog.records):
         raise ValueError('Catalog rewrote an original location.')
-    if (len(readback.locations('Locale-ru')) != 22
+    if (len(readback.locations('Locale-ru')) != len(asset_paths) - 1
             or len(readback.locations('Locale')) != len(catalog.locations('Locale')) + 1):
         raise ValueError('The Russian locale is incomplete.')
     return result

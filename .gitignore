@@ -8,3 +8,4 @@ dist/
 .~lock.*#
 /scawy-game-english-*.csv
 !/scawy-game-english-to-russian.csv
+/scawy-game-main-additions-*.csv

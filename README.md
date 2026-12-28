@@ -1,6 +1,6 @@
 # scawy-game-ru-translate
 
-Unofficial Russian localization for Scawy Game on Steam, app **4992660**, build **26957018**. The installer adds **Русский** to the game's language picker using all 1,140 strings in the translation table. It builds the Unity bundles from the player's Steam files and keeps Ukrainian and the other original languages available.
+Unofficial Russian localization for Scawy Game on Steam, app **4992660**, build **27675280**. The installer adds **Русский** to the game's language picker using 1,170 main game strings and 1,361 Christmas DLC strings when the DLC is installed. It builds the Unity bundles from the player's Steam files and keeps Ukrainian and the other original languages available.
 
 ## Install the translation
 
@@ -22,9 +22,9 @@ The installers are portable and use the current user's file permissions. The Win
 
 ## Translation and source
 
-Edit the `russian` column in `scawy-game-english-to-russian.csv`. Import `id` as text in spreadsheet editors to preserve every digit. Keep the table names, IDs, English strings, placeholders, rich-text tags, and line breaks. A rebuild includes the current CSV without newline conversion.
+Edit the `russian` column in `scawy-game-english-to-russian.csv` and `scawy-game-christmas-english-to-russian.csv`. Import `id` as text in spreadsheet editors to preserve every digit. Keep the table names, IDs, English strings, placeholders, rich-text tags, and line breaks. A rebuild includes both current CSVs without newline conversion.
 
-The GUI and CLI share the same backend. The installer checks the stock catalog fingerprint, then maps the translation by table, exact ID, and English text. It builds four new bundles and switches the catalog atomically after the bundles are ready. The catalog backup and generation records live in `StreamingAssets/aa/.scawy-russian`. Installation targets the verified Steam build and preserves saves and Steam preferences.
+The GUI and CLI share the same backend. The installer checks the stock catalog fingerprint, then maps the translation by table, exact ID, and English text. It builds four base bundles and one additional bundle when Christmas is installed, then switches the catalog atomically after the bundles are ready. If you install Christmas later, run the installer again. The catalog backup and generation records live in `StreamingAssets/aa/.scawy-russian`. Installation targets the verified Steam build and preserves saves and Steam preferences.
 
     uv sync --locked --python 3.12
     uv run --locked python -m scawy_installer
