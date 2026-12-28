@@ -186,6 +186,16 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(len(rows), 1170)
         self.assertEqual(len(christmas), 1361)
 
+    def test_translation_accepts_windows_line_endings(self):
+        for path, christmas in ((installer.translation_file(), False),
+                                (installer.christmas_translation_file(), True)):
+            with self.subTest(csv=path.name):
+                content = path.read_bytes()
+                self.assertNotIn(b'\r', content)
+                windows_content = content.replace(b'\n', b'\r\n')
+                self.assertEqual(read_translation(windows_content, christmas=christmas),
+                                 read_translation(content, christmas=christmas))
+
 
 if __name__ == '__main__':
     unittest.main()

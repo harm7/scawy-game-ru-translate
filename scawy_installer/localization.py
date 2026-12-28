@@ -27,7 +27,8 @@ HEADER = ['table', 'id', 'key', 'english', 'russian']
 
 
 def read_translation(content, *, christmas=False):
-    reader = csv.DictReader(io.StringIO(content.decode('utf-8-sig'), newline=''), strict=True)
+    # Unity stores these strings with LF, including line breaks inside quoted CSV fields.
+    reader = csv.DictReader(io.StringIO(content.decode('utf-8-sig'), newline=None), strict=True)
     if reader.fieldnames != HEADER:
         raise ValueError('Translation CSV has unexpected columns.')
     rows = {}
